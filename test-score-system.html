@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Score System Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Courier New', monospace;
+            background: #1a1a1a;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .test-section {
+            background: rgba(0,0,0,0.7);
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            border: 2px solid #333;
+        }
+        
+        .test-section h2 {
+            color: #ffaa44;
+            margin-top: 0;
+        }
+        
+        .button {
+            background: rgba(68,255,68,0.7);
+            border: 2px solid #44ff44;
+            color: white;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        
+        .button:hover {
+            background: rgba(68,255,68,1);
+        }
+        
+        .button.danger {
+            background: rgba(255,68,68,0.7);
+            border-color: #ff4444;
+        }
+        
+        .button.danger:hover {
+            background: rgba(255,68,68,1);
+        }
+        
+        .stats-display {
+            background: rgba(0,0,0,0.5);
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #666;
+        }
+        
+        .leaderboard {
+            background: rgba(0,0,0,0.5);
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #666;
+        }
+        
+        .leaderboard-header {
+            display: grid;
+            grid-template-columns: 60px 1fr 100px 80px 80px 80px;
+            gap: 10px;
+            padding: 10px;
+            background: rgba(255,170,68,0.2);
+            border-radius: 5px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            font-size: 14px;
+            color: #ffaa44;
+        }
+        
+        .leaderboard-row {
+            display: grid;
+            grid-template-columns: 60px 1fr 100px 80px 80px 80px;
+            gap: 10px;
+            padding: 10px;
+            margin: 5px 0;
+            background: rgba(0,0,0,0.5);
+            border-radius: 5px;
+            align-items: center;
+        }
+        
+        .leaderboard-row.first {
+            border: 2px solid #ffaa44;
+            background: rgba(255,170,68,0.1);
+        }
+        
+        .log {
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #666;
+            height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        
+        .log-entry {
+            margin: 2px 0;
+            padding: 2px 5px;
+        }
+        
+        .log-entry.kill {
+            color: #44ff44;
+        }
+        
+        .log-entry.death {
+            color: #ff4444;
+        }
+        
+        .log-entry.assist {
+            color: #ffaa44;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Score System Test - Browser FPS Game</h1>
+        
+        <div class="test-section">
+            <h2>Player Stats</h2>
+            <div class="stats-display" id="playerStats">
+                <div>Score: <span id="score">0</span></div>
+                <div>Kills: <span id="kills">0</span></div>
+                <div>Deaths: <span id="deaths">0</span></div>
+                <div>K/D Ratio: <span id="kdr">0.00</span></div>
+            </div>
+            
+            <button class="button" onclick="simulateKill()">Simulate Kill (+100)</button>
+            <button class="button" onclick="simulateHeadshotKill()">Simulate Headshot Kill (+150)</button>
+            <button class="button" onclick="simulateKnifeKill()">Simulate Knife Kill (+150)</button>
+            <button class="button" onclick="simulateAssist()">Simulate Assist (+30)</button>
+            <button class="button danger" onclick="simulateDeath()">Simulate Death</button>
+            <button class="button" onclick="resetStats()">Reset Stats</button>
+        </div>
+        
+        <div class="test-section">
+            <h2>Leaderboard</h2>
+            <div class="leaderboard" id="leaderboard">
+                <div class="leaderboard-header">
+                    <div>RANK</div>
+                    <div>PLAYER</div>
+                    <div>SCORE</div>
+                    <div>KILLS</div>
+                    <div>DEATHS</div>
+                    <div>K/D</div>
+                </div>
+                <div id="leaderboardRows"></div>
+            </div>
+            
+            <button class="button" onclick="addRandomPlayer()">Add Random Player</button>
+            <button class="button" onclick="simulateMatch()">Simulate Match</button>
+            <button class="button" onclick="clearLeaderboard()">Clear Leaderboard</button>
+        </div>
+        
+        <div class="test-section">
+            <h2>Kill Feed</h2>
+            <div class="log" id="killFeed"></div>
+            <button class="button" onclick="clearKillFeed()">Clear Kill Feed</button>
+        </div>
+        
+        <div class="test-section">
+            <h2>Score System Features</h2>
+            <ul>
+                <li>✅ Basic kill scoring (100 points)</li>
+                <li>✅ Weapon-based score modifiers (Assault Rifle: 100, Pistol: 120, Knife: 150)</li>
+                <li>✅ Headshot bonus (+50 points)</li>
+                <li>✅ Assist system (0.5 points per damage dealt)</li>
+                <li>✅ Real-time leaderboard with sorting</li>
+                <li>✅ K/D ratio calculation</li>
+                <li>✅ Kill feed with weapon icons</li>
+                <li>✅ Score persistence through respawn</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Mock player data
+        let playerStats = {
+            score: 0,
+            kills: 0,
+            deaths: 0
+        };
+        
+        let players = [
+            { id: 'player1', name: 'You', score: 0, kills: 0, deaths: 0, isAlive: true }
+        ];
+        
+        let killFeedEntries = [];
+        
+        // Update player stats display
+        function updateStatsDisplay() {
+            document.getElementById('score').textContent = playerStats.score;
+            document.getElementById('kills').textContent = playerStats.kills;
+            document.getElementById('deaths').textContent = playerStats.deaths;
+            
+            const kdr = playerStats.deaths > 0 ? (playerStats.kills / playerStats.deaths).toFixed(2) : playerStats.kills.toFixed(2);
+            document.getElementById('kdr').textContent = kdr;
+            
+            // Update main player in players array
+            players[0].score = playerStats.score;
+            players[0].kills = playerStats.kills;
+            players[0].deaths = playerStats.deaths;
+            
+            updateLeaderboard();
+        }
+        
+        // Simulate different types of kills
+        function simulateKill() {
+            playerStats.score += 100;
+            playerStats.kills += 1;
+            addKillFeedEntry('You killed Enemy with Assault Rifle (+100)', 'kill');
+            updateStatsDisplay();
+        }
+        
+        function simulateHeadshotKill() {
+            playerStats.score += 150; // 100 base + 50 headshot bonus
+            playerStats.kills += 1;
+            addKillFeedEntry('💥 You headshot Enemy with Assault Rifle (+150)', 'kill');
+            updateStatsDisplay();
+        }
+        
+        function simulateKnifeKill() {
+            playerStats.score += 150; // Knife base score
+            playerStats.kills += 1;
+            addKillFeedEntry('🗡️ You knifed Enemy (+150)', 'kill');
+            updateStatsDisplay();
+        }
+        
+        function simulateAssist() {
+            playerStats.score += 30; // Assist for 60 damage dealt
+            addKillFeedEntry('You assisted in killing Enemy (+30)', 'assist');
+            updateStatsDisplay();
+        }
+        
+        function simulateDeath() {
+            playerStats.deaths += 1;
+            addKillFeedEntry('Enemy killed You', 'death');
+            updateStatsDisplay();
+        }
+        
+        function resetStats() {
+            playerStats = { score: 0, kills: 0, deaths: 0 };
+            updateStatsDisplay();
+            addKillFeedEntry('Stats reset', 'info');
+        }
+        
+        // Leaderboard functions
+        function updateLeaderboard() {
+            // Sort players by score (descending), then by kills (descending), then by deaths (ascending)
+            const sortedPlayers = [...players].sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.kills !== a.kills) return b.kills - a.kills;
+                return a.deaths - b.deaths;
+            });
+            
+            const leaderboardRows = document.getElementById('leaderboardRows');
+            leaderboardRows.innerHTML = '';
+            
+            sortedPlayers.forEach((player, index) => {
+                const row = document.createElement('div');
+                row.className = `leaderboard-row ${index === 0 ? 'first' : ''}`;
+                
+                let rankDisplay = (index + 1).toString();
+                if (index === 0) rankDisplay = '🥇';
+                else if (index === 1) rankDisplay = '🥈';
+                else if (index === 2) rankDisplay = '🥉';
+                
+                const statusIndicator = player.isAlive ? '🟢' : '🔴';
+                const kdr = player.deaths > 0 ? (player.kills / player.deaths).toFixed(2) : player.kills.toFixed(2);
+                
+                row.innerHTML = `
+                    <div style="text-align: center; font-size: 18px;">${rankDisplay}</div>
+                    <div style="text-align: left;">${statusIndicator} ${player.name}</div>
+                    <div style="text-align: center; font-weight: bold; color: #44ff44;">${player.score}</div>
+                    <div style="text-align: center; color: #ffaa44;">${player.kills}</div>
+                    <div style="text-align: center; color: #ff4444;">${player.deaths}</div>
+                    <div style="text-align: center; color: #ccc;">${kdr}</div>
+                `;
+                
+                leaderboardRows.appendChild(row);
+            });
+        }
+        
+        function addRandomPlayer() {
+            const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+            const randomName = names[Math.floor(Math.random() * names.length)] + Math.floor(Math.random() * 100);
+            
+            const newPlayer = {
+                id: 'player' + (players.length + 1),
+                name: randomName,
+                score: Math.floor(Math.random() * 1000),
+                kills: Math.floor(Math.random() * 15),
+                deaths: Math.floor(Math.random() * 10),
+                isAlive: Math.random() > 0.2
+            };
+            
+            players.push(newPlayer);
+            updateLeaderboard();
+            addKillFeedEntry(`${randomName} joined the game`, 'info');
+        }
+        
+        function simulateMatch() {
+            // Add several players and simulate a match
+            const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
+            
+            // Clear existing AI players (keep the main player)
+            players = players.slice(0, 1);
+            
+            // Add AI players
+            names.forEach((name, index) => {
+                const player = {
+                    id: 'ai' + index,
+                    name: name,
+                    score: Math.floor(Math.random() * 800) + 100,
+                    kills: Math.floor(Math.random() * 12) + 1,
+                    deaths: Math.floor(Math.random() * 8) + 1,
+                    isAlive: Math.random() > 0.3
+                };
+                players.push(player);
+            });
+            
+            updateLeaderboard();
+            addKillFeedEntry('Match simulation complete', 'info');
+        }
+        
+        function clearLeaderboard() {
+            players = [{ id: 'player1', name: 'You', score: playerStats.score, kills: playerStats.kills, deaths: playerStats.deaths, isAlive: true }];
+            updateLeaderboard();
+            addKillFeedEntry('Leaderboard cleared', 'info');
+        }
+        
+        // Kill feed functions
+        function addKillFeedEntry(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            killFeedEntries.unshift({ message, type, timestamp });
+            
+            // Keep only last 50 entries
+            if (killFeedEntries.length > 50) {
+                killFeedEntries = killFeedEntries.slice(0, 50);
+            }
+            
+            updateKillFeed();
+        }
+        
+        function updateKillFeed() {
+            const killFeed = document.getElementById('killFeed');
+            killFeed.innerHTML = '';
+            
+            killFeedEntries.forEach(entry => {
+                const entryDiv = document.createElement('div');
+                entryDiv.className = `log-entry ${entry.type}`;
+                entryDiv.textContent = `[${entry.timestamp}] ${entry.message}`;
+                killFeed.appendChild(entryDiv);
+            });
+            
+            // Auto-scroll to top (newest entries)
+            killFeed.scrollTop = 0;
+        }
+        
+        function clearKillFeed() {
+            killFeedEntries = [];
+            updateKillFeed();
+        }
+        
+        // Initialize display
+        updateStatsDisplay();
+        addKillFeedEntry('Score system test initialized', 'info');
+        
+        // Add some sample players for demonstration
+        setTimeout(() => {
+            addRandomPlayer();
+            addRandomPlayer();
+            addRandomPlayer();
+        }, 1000);
+    </script>
+</body>
+</html>

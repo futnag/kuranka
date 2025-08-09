@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HP, Death, and Respawn System Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Courier New', monospace;
+            background: #1a1a1a;
+            color: white;
+        }
+        
+        #gameContainer {
+            width: 800px;
+            height: 600px;
+            background: #333;
+            border: 2px solid #666;
+            position: relative;
+            margin: 20px auto;
+        }
+        
+        #controls {
+            text-align: center;
+            margin: 20px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            background: #444;
+            color: white;
+            border: 2px solid #666;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+        }
+        
+        button:hover {
+            background: #555;
+        }
+        
+        button:disabled {
+            background: #222;
+            color: #666;
+            cursor: not-allowed;
+        }
+        
+        #status {
+            background: #222;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px;
+        }
+        
+        .health-bar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border: 2px solid #666;
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4444 0%, #ffaa44 50%, #44ff44 100%);
+            transition: width 0.3s ease;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin: 10px 0;
+        }
+        
+        .stat {
+            background: #333;
+            padding: 10px;
+            border-radius: 3px;
+            border: 1px solid #666;
+        }
+        
+        #log {
+            background: #111;
+            padding: 10px;
+            border-radius: 5px;
+            height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+            margin: 20px;
+        }
+        
+        .log-entry {
+            margin: 2px 0;
+            padding: 2px 5px;
+        }
+        
+        .log-damage { color: #ff6666; }
+        .log-death { color: #ff4444; font-weight: bold; }
+        .log-respawn { color: #44ff44; font-weight: bold; }
+        .log-heal { color: #66ff66; }
+        .log-kill { color: #ffaa44; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>HP, Death, and Respawn System Test</h1>
+    
+    <div id="gameContainer">
+        <!-- Three.js canvas will be inserted here -->
+    </div>
+    
+    <div id="controls">
+        <button id="damageBtn">Take 25 Damage</button>
+        <button id="heavyDamageBtn">Take 50 Damage</button>
+        <button id="killBtn">Kill Player</button>
+        <button id="healBtn">Heal 30 HP</button>
+        <button id="respawnBtn" disabled>Respawn</button>
+        <button id="addKillBtn">Add Kill</button>
+        <button id="resetBtn">Reset Player</button>
+    </div>
+    
+    <div id="status">
+        <h3>Player Status</h3>
+        <div>Health: <span id="healthText">100 / 100</span></div>
+        <div class="health-bar">
+            <div id="healthFill" class="health-fill" style="width: 100%"></div>
+        </div>
+        
+        <div class="stats">
+            <div class="stat">
+                <div>Alive: <span id="aliveStatus">Yes</span></div>
+            </div>
+            <div class="stat">
+                <div>Kills: <span id="killsCount">0</span></div>
+            </div>
+            <div class="stat">
+                <div>Deaths: <span id="deathsCount">0</span></div>
+            </div>
+            <div class="stat">
+                <div>Score: <span id="scoreCount">0</span></div>
+            </div>
+        </div>
+        
+        <div id="respawnTimer" style="display: none;">
+            <div>Respawn in: <span id="respawnTime">3</span> seconds</div>
+        </div>
+    </div>
+    
+    <div id="log">
+        <h4>Game Log</h4>
+        <div id="logEntries"></div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <script type="module">
+        // Simple Player class for demonstration
+        class TestPlayer {
+            constructor(id = 'test-player') {
+                this.id = id;
+                this.maxHealth = 100;
+                this.health = this.maxHealth;
+                this.isAlive = true;
+                this.kills = 0;
+                this.deaths = 0;
+                this.score = 0;
+                this.lastDamageTime = 0;
+                this.deathTime = 0;
+                this.respawnDelay = 3000; // 3 seconds
+                
+                // Create simple 3D representation
+                this.createMesh();
+            }
+            
+            createMesh() {
+                // Create a simple capsule to represent the player
+                const geometry = new THREE.CapsuleGeometry(0.3, 1.5, 4, 8);
+                const material = new THREE.MeshLambertMaterial({ color: 0x0066ff });
+                this.mesh = new THREE.Mesh(geometry, material);
+                this.mesh.position.set(0, 1, 0);
+                this.mesh.castShadow = true;
+            }
+            
+            takeDamage(amount, attackerId = null) {
+                if (!this.isAlive || amount <= 0) {
+                    return false;
+                }
+                
+                const previousHealth = this.health;
+                this.health = Math.max(0, this.health - amount);
+                this.lastDamageTime = Date.now();
+                
+                this.logEvent(`Took ${amount} damage. Health: ${this.health}/${this.maxHealth}`, 'damage');
+                
+                // Check for death
+                if (this.health <= 0) {
+                    this.die(attackerId);
+                    return true; // Player died
+                }
+                
+                return false; // Player survived
+            }
+            
+            die(killerId = null) {
+                if (!this.isAlive) {
+                    return; // Already dead
+                }
+                
+                this.isAlive = false;
+                this.deathTime = Date.now();
+                this.deaths++;
+                
+                // Hide mesh
+                if (this.mesh) {
+                    this.mesh.visible = false;
+                }
+                
+                this.logEvent(`Player died! Deaths: ${this.deaths}`, 'death');
+            }
+            
+            respawn() {
+                if (this.isAlive || !this.canRespawn()) {
+                    return false;
+                }
+                
+                // Reset health and status
+                this.health = this.maxHealth;
+                this.isAlive = true;
+                this.deathTime = 0;
+                
+                // Show mesh
+                if (this.mesh) {
+                    this.mesh.visible = true;
+                }
+                
+                this.logEvent(`Player respawned! Health: ${this.health}/${this.maxHealth}`, 'respawn');
+                return true;
+            }
+            
+            heal(amount) {
+                if (!this.isAlive || amount <= 0) {
+                    return false;
+                }
+                
+                const previousHealth = this.health;
+                this.health = Math.min(this.maxHealth, this.health + amount);
+                
+                this.logEvent(`Healed ${amount} HP. Health: ${this.health}/${this.maxHealth}`, 'heal');
+                return true;
+            }
+            
+            addKill() {
+                this.kills++;
+                this.score += 100;
+                
+                this.logEvent(`Got a kill! Kills: ${this.kills}, Score: ${this.score}`, 'kill');
+            }
+            
+            canRespawn() {
+                if (this.isAlive) {
+                    return false;
+                }
+                
+                const timeSinceDeath = Date.now() - this.deathTime;
+                return timeSinceDeath >= this.respawnDelay;
+            }
+            
+            getRespawnTimeRemaining() {
+                if (this.isAlive) {
+                    return 0;
+                }
+                
+                const timeSinceDeath = Date.now() - this.deathTime;
+                const remaining = Math.max(0, this.respawnDelay - timeSinceDeath);
+                return Math.ceil(remaining / 1000); // Return in seconds
+            }
+            
+            reset() {
+                this.health = this.maxHealth;
+                this.isAlive = true;
+                this.kills = 0;
+                this.deaths = 0;
+                this.score = 0;
+                this.deathTime = 0;
+                
+                if (this.mesh) {
+                    this.mesh.visible = true;
+                }
+                
+                this.logEvent('Player reset to initial state', 'respawn');
+            }
+            
+            logEvent(message, type) {
+                const logEntries = document.getElementById('logEntries');
+                const entry = document.createElement('div');
+                entry.className = `log-entry log-${type}`;
+                entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+                logEntries.appendChild(entry);
+                logEntries.scrollTop = logEntries.scrollHeight;
+            }
+        }
+        
+        // Initialize Three.js scene
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, 800/600, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(800, 600);
+        renderer.setClearColor(0x222222);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        
+        document.getElementById('gameContainer').appendChild(renderer.domElement);
+        
+        // Add lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(5, 10, 5);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+        
+        // Add ground
+        const groundGeometry = new THREE.PlaneGeometry(10, 10);
+        const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x444444 });
+        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        
+        // Create player
+        const player = new TestPlayer();
+        scene.add(player.mesh);
+        
+        // Position camera
+        camera.position.set(3, 3, 3);
+        camera.lookAt(0, 1, 0);
+        
+        // UI update function
+        function updateUI() {
+            // Update health display
+            const healthPercent = (player.health / player.maxHealth) * 100;
+            document.getElementById('healthText').textContent = `${player.health} / ${player.maxHealth}`;
+            document.getElementById('healthFill').style.width = `${healthPercent}%`;
+            
+            // Update status
+            document.getElementById('aliveStatus').textContent = player.isAlive ? 'Yes' : 'No';
+            document.getElementById('killsCount').textContent = player.kills;
+            document.getElementById('deathsCount').textContent = player.deaths;
+            document.getElementById('scoreCount').textContent = player.score;
+            
+            // Update respawn timer
+            const respawnTimer = document.getElementById('respawnTimer');
+            const respawnBtn = document.getElementById('respawnBtn');
+            
+            if (!player.isAlive) {
+                const timeRemaining = player.getRespawnTimeRemaining();
+                if (timeRemaining > 0) {
+                    respawnTimer.style.display = 'block';
+                    document.getElementById('respawnTime').textContent = timeRemaining;
+                    respawnBtn.disabled = true;
+                } else {
+                    respawnTimer.style.display = 'none';
+                    respawnBtn.disabled = false;
+                }
+            } else {
+                respawnTimer.style.display = 'none';
+                respawnBtn.disabled = true;
+            }
+            
+            // Disable buttons when dead (except respawn)
+            const buttonsToDisable = ['damageBtn', 'heavyDamageBtn', 'killBtn', 'healBtn', 'addKillBtn'];
+            buttonsToDisable.forEach(btnId => {
+                document.getElementById(btnId).disabled = !player.isAlive;
+            });
+        }
+        
+        // Event handlers
+        document.getElementById('damageBtn').addEventListener('click', () => {
+            player.takeDamage(25);
+            updateUI();
+        });
+        
+        document.getElementById('heavyDamageBtn').addEventListener('click', () => {
+            player.takeDamage(50);
+            updateUI();
+        });
+        
+        document.getElementById('killBtn').addEventListener('click', () => {
+            player.takeDamage(player.health); // Kill instantly
+            updateUI();
+        });
+        
+        document.getElementById('healBtn').addEventListener('click', () => {
+            player.heal(30);
+            updateUI();
+        });
+        
+        document.getElementById('respawnBtn').addEventListener('click', () => {
+            if (player.respawn()) {
+                updateUI();
+            }
+        });
+        
+        document.getElementById('addKillBtn').addEventListener('click', () => {
+            player.addKill();
+            updateUI();
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            player.reset();
+            updateUI();
+        });
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Rotate player mesh slightly for visual effect
+            if (player.mesh.visible) {
+                player.mesh.rotation.y += 0.01;
+            }
+            
+            renderer.render(scene, camera);
+            updateUI();
+        }
+        
+        // Start animation
+        animate();
+        
+        // Initial UI update
+        updateUI();
+        
+        // Log initial state
+        player.logEvent('HP/Death/Respawn system initialized', 'respawn');
+    </script>
+</body>
+</html>

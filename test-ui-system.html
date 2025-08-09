@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UI System Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: Arial, sans-serif;
+            cursor: none;
+        }
+        #gameContainer {
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer"></div>
+    
+    <script type="module">
+        import { UIManager } from './client/ui-manager.js';
+        
+        console.log('Testing UI System...');
+        
+        // Initialize UI Manager
+        const uiManager = new UIManager();
+        
+        // Test data updates
+        let health = 100;
+        let ammo = 30;
+        let score = 0;
+        let kills = 0;
+        let currentWeapon = 1;
+        
+        const weapons = [
+            { name: 'Assault Rifle', id: 1, maxAmmo: 30 },
+            { name: 'Shotgun', id: 2, maxAmmo: 8 },
+            { name: 'Sniper Rifle', id: 3, maxAmmo: 5 }
+        ];
+        
+        // Update UI every second for testing
+        setInterval(() => {
+            // Simulate game state changes
+            if (Math.random() < 0.3) {
+                health = Math.max(1, health - Math.floor(Math.random() * 10));
+            }
+            
+            if (Math.random() < 0.4) {
+                ammo = Math.max(0, ammo - 1);
+                if (ammo === 0) {
+                    setTimeout(() => {
+                        ammo = weapons[currentWeapon - 1].maxAmmo;
+                    }, 2000);
+                }
+            }
+            
+            if (Math.random() < 0.2) {
+                score += 100;
+                kills += 1;
+            }
+            
+            // Update UI
+            const playerStats = {
+                health: health,
+                maxHealth: 100,
+                score: score,
+                kills: kills,
+                deaths: 0
+            };
+            
+            const weaponStats = {
+                currentWeapon: weapons[currentWeapon - 1],
+                ammo: ammo,
+                maxAmmo: weapons[currentWeapon - 1].maxAmmo,
+                isReloading: ammo === 0
+            };
+            
+            uiManager.updateHUD(playerStats, weaponStats);
+        }, 1000);
+        
+        // Test weapon switching
+        document.addEventListener('keydown', (event) => {
+            if (event.code === 'Digit1') {
+                currentWeapon = 1;
+                ammo = weapons[0].maxAmmo;
+            } else if (event.code === 'Digit2') {
+                currentWeapon = 2;
+                ammo = weapons[1].maxAmmo;
+            } else if (event.code === 'Digit3') {
+                currentWeapon = 3;
+                ammo = weapons[2].maxAmmo;
+            }
+        });
+        
+        // Test crosshair animation on click
+        document.addEventListener('click', () => {
+            uiManager.animateCrosshair();
+        });
+        
+        // Test death screen after 10 seconds
+        setTimeout(() => {
+            uiManager.showDeathScreen({
+                score: score,
+                kills: kills,
+                deaths: 1
+            });
+        }, 10000);
+        
+        console.log('UI System test initialized. Press 1, 2, 3 to switch weapons. Click to animate crosshair. ESC for menu.');
+    </script>
+</body>
+</html>

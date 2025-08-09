@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movement Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+        }
+        
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            max-width: 400px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="ui">
+            <div>Mouse Look: <span id="lockStatus">Disabled</span></div>
+            <div>Position: <span id="position">0, 0, 0</span></div>
+            <div>On Ground: <span id="groundStatus">Yes</span></div>
+            <div>Velocity: <span id="velocity">0, 0, 0</span></div>
+        </div>
+        
+        <div id="instructions">
+            <h2>Movement Test</h2>
+            <p>Click to enable mouse look</p>
+            <p><strong>Controls:</strong></p>
+            <ul style="text-align: left;">
+                <li>WASD - Move</li>
+                <li>Shift - Run/Dash</li>
+                <li>Space - Jump</li>
+                <li>Mouse - Look around</li>
+                <li>ESC - Exit mouse look</li>
+            </ul>
+            <p><em>Test if WASD movement works on the ground!</em></p>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { PhysicsManager } from './client/physics-manager.js';
+        import { Player } from './client/player.js';
+        import { CameraController } from './client/camera-controller.js';
+        import * as THREE from './node_modules/three/build/three.module.js';
+        
+        class MovementTest {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.player = null;
+                this.physicsManager = null;
+                this.cameraController = null;
+                this.animationId = null;
+                this.lastTime = 0;
+                
+                this.init();
+            }
+            
+            init() {
+                this.initScene();
+                this.initCamera();
+                this.initRenderer();
+                this.initLighting();
+                this.initPhysics();
+                this.initTestObjects();
+                this.initPlayer();
+                this.initCameraController();
+                this.initUI();
+                this.startRenderLoop();
+                
+                console.log('Movement test initialized');
+            }
+            
+            initScene() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x87CEEB);
+            }
+            
+            initCamera() {
+                const aspect = window.innerWidth / window.innerHeight;
+                this.camera = new THREE.PerspectiveCamera(75, aspect, 0.1, 1000);
+                this.camera.position.set(0, 2, 5);
+            }
+            
+            initRenderer() {
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                
+                const gameContainer = document.getElementById('gameContainer');
+                gameContainer.appendChild(this.renderer.domElement);
+            }
+            
+            initLighting() {
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                directionalLight.shadow.camera.near = 0.5;
+                directionalLight.shadow.camera.far = 50;
+                directionalLight.shadow.camera.left = -10;
+                directionalLight.shadow.camera.right = 10;
+                directionalLight.shadow.camera.top = 10;
+                directionalLight.shadow.camera.bottom = -10;
+                
+                this.scene.add(directionalLight);
+            }
+            
+            initPhysics() {
+                this.physicsManager = new PhysicsManager();
+            }
+            
+            initTestObjects() {
+                // Ground plane
+                const groundGeometry = new THREE.PlaneGeometry(20, 20);
+                const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x808080 });
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+                
+                // Test cube
+                const cubeGeometry = new THREE.BoxGeometry(1, 1, 1);
+                const cubeMaterial = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
+                const testCube = new THREE.Mesh(cubeGeometry, cubeMaterial);
+                testCube.position.set(3, 0.5, 0);
+                testCube.castShadow = true;
+                testCube.receiveShadow = true;
+                this.scene.add(testCube);
+                
+                // Create physics body for test cube
+                this.physicsManager.createBoxBody('testCube', { x: 1, y: 1, z: 1 }, { x: 3, y: 0.5, z: 0 }, 0);
+                this.physicsManager.meshes.set('testCube', testCube);
+            }
+            
+            initPlayer() {
+                this.player = new Player('player1', { x: 0, y: 2, z: 3 }, { x: 0, y: 0, z: 0 }, this.physicsManager);
+                this.scene.add(this.player.getMesh());
+            }
+            
+            initCameraController() {
+                this.cameraController = new CameraController(this.camera, this.renderer.domElement);
+                if (this.player) {
+                    this.player.setCameraController(this.cameraController);
+                }
+            }
+            
+            initUI() {
+                const instructions = document.getElementById('instructions');
+                const gameContainer = document.getElementById('gameContainer');
+                
+                gameContainer.addEventListener('click', () => {
+                    instructions.classList.add('hidden');
+                });
+                
+                document.addEventListener('keydown', (event) => {
+                    if (event.code === 'Escape') {
+                        instructions.classList.remove('hidden');
+                    }
+                });
+            }
+            
+            startRenderLoop() {
+                const animate = (currentTime) => {
+                    this.animationId = requestAnimationFrame(animate);
+                    
+                    const deltaTime = this.lastTime ? (currentTime - this.lastTime) / 1000 : 0;
+                    this.lastTime = currentTime;
+                    
+                    this.update(deltaTime);
+                    this.render();
+                };
+                
+                animate();
+            }
+            
+            update(deltaTime) {
+                // Update physics
+                if (this.physicsManager) {
+                    this.physicsManager.update(deltaTime);
+                }
+                
+                // Update player
+                if (this.player) {
+                    this.player.update(deltaTime);
+                    
+                    // Update camera position
+                    if (this.cameraController) {
+                        const playerPos = this.player.getPosition();
+                        this.cameraController.setPosition(playerPos.x, playerPos.y + 0.8, playerPos.z);
+                    }
+                }
+                
+                // Update UI
+                this.updateUI();
+            }
+            
+            updateUI() {
+                const lockStatus = document.getElementById('lockStatus');
+                const position = document.getElementById('position');
+                const groundStatus = document.getElementById('groundStatus');
+                const velocity = document.getElementById('velocity');
+                
+                if (this.cameraController && lockStatus) {
+                    lockStatus.textContent = this.cameraController.isLocked() ? 'Enabled' : 'Disabled';
+                }
+                
+                if (this.player && position) {
+                    const pos = this.player.getPosition();
+                    position.textContent = `${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
+                }
+                
+                if (this.player && groundStatus) {
+                    groundStatus.textContent = this.player.isOnGround ? 'Yes' : 'No';
+                }
+                
+                if (this.player && this.physicsManager && velocity) {
+                    const vel = this.physicsManager.getVelocity(this.player.id);
+                    velocity.textContent = `${vel.x.toFixed(2)}, ${vel.y.toFixed(2)}, ${vel.z.toFixed(2)}`;
+                }
+            }
+            
+            render() {
+                this.renderer.render(this.scene, this.camera);
+            }
+            
+            dispose() {
+                if (this.animationId) {
+                    cancelAnimationFrame(this.animationId);
+                }
+                if (this.player) {
+                    this.player.dispose();
+                }
+                if (this.physicsManager) {
+                    this.physicsManager.dispose();
+                }
+                if (this.cameraController) {
+                    this.cameraController.dispose();
+                }
+                if (this.renderer) {
+                    this.renderer.dispose();
+                }
+            }
+        }
+        
+        // Initialize the test
+        const test = new MovementTest();
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            test.camera.aspect = window.innerWidth / window.innerHeight;
+            test.camera.updateProjectionMatrix();
+            test.renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Handle page unload
+        window.addEventListener('beforeunload', () => {
+            test.dispose();
+        });
+    </script>
+</body>
+</html>

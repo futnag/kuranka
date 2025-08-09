@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline Game Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: Arial, sans-serif;
+        }
+        #gameContainer {
+            width: 100vw;
+            height: 100vh;
+        }
+        #debugInfo {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            z-index: 1000;
+        }
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            border: 2px solid white;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="debugInfo">
+        <div>Status: <span id="status">Initializing...</span></div>
+        <div>Mode: Offline Test</div>
+        <div>Controls: WASD to move, Mouse to look</div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="gameContainer"></div>
+
+    <script type="module">
+        import * as THREE from './node_modules/three/build/three.module.js';
+
+        class OfflineGameTest {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.cube = null;
+                this.animationId = null;
+                this.keys = {};
+                this.mouseX = 0;
+                this.mouseY = 0;
+                this.cameraRotation = { x: 0, y: 0 };
+            }
+
+            init() {
+                try {
+                    this.updateStatus('Initializing scene...');
+                    this.initScene();
+                    this.initCamera();
+                    this.initRenderer();
+                    this.initLighting();
+                    this.createTestObjects();
+                    this.setupControls();
+                    this.startRenderLoop();
+                    this.updateStatus('Running - Game should be visible!');
+                } catch (error) {
+                    this.updateStatus('Error: ' + error.message);
+                    console.error('Game initialization error:', error);
+                }
+            }
+
+            initScene() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x87CEEB);
+            }
+
+            initCamera() {
+                const aspect = window.innerWidth / window.innerHeight;
+                this.camera = new THREE.PerspectiveCamera(75, aspect, 0.1, 1000);
+                this.camera.position.set(0, 2, 5);
+            }
+
+            initRenderer() {
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                
+                const gameContainer = document.getElementById('gameContainer');
+                gameContainer.appendChild(this.renderer.domElement);
+            }
+
+            initLighting() {
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                directionalLight.castShadow = true;
+                this.scene.add(directionalLight);
+            }
+
+            createTestObjects() {
+                // Create rotating cube
+                const cubeGeometry = new THREE.BoxGeometry(1, 1, 1);
+                const cubeMaterial = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
+                this.cube = new THREE.Mesh(cubeGeometry, cubeMaterial);
+                this.cube.position.set(0, 1, -5);
+                this.cube.castShadow = true;
+                this.scene.add(this.cube);
+
+                // Create ground
+                const groundGeometry = new THREE.PlaneGeometry(50, 50);
+                const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x808080 });
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = 0;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+
+                // Create some colorful objects
+                const colors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff];
+                for (let i = 0; i < 5; i++) {
+                    const geometry = new THREE.SphereGeometry(0.5, 16, 16);
+                    const material = new THREE.MeshLambertMaterial({ color: colors[i] });
+                    const sphere = new THREE.Mesh(geometry, material);
+                    sphere.position.set((i - 2) * 3, 1, -10);
+                    sphere.castShadow = true;
+                    this.scene.add(sphere);
+                }
+
+                // Create walls for reference
+                const wallGeometry = new THREE.BoxGeometry(1, 4, 20);
+                const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x666666 });
+                
+                const leftWall = new THREE.Mesh(wallGeometry, wallMaterial);
+                leftWall.position.set(-10, 2, -10);
+                leftWall.castShadow = true;
+                this.scene.add(leftWall);
+
+                const rightWall = new THREE.Mesh(wallGeometry, wallMaterial);
+                rightWall.position.set(10, 2, -10);
+                rightWall.castShadow = true;
+                this.scene.add(rightWall);
+            }
+
+            setupControls() {
+                // Keyboard controls
+                document.addEventListener('keydown', (event) => {
+                    this.keys[event.code.toLowerCase()] = true;
+                });
+
+                document.addEventListener('keyup', (event) => {
+                    this.keys[event.code.toLowerCase()] = false;
+                });
+
+                // Mouse controls
+                document.addEventListener('mousemove', (event) => {
+                    if (document.pointerLockElement === this.renderer.domElement) {
+                        this.mouseX += event.movementX * 0.002;
+                        this.mouseY += event.movementY * 0.002;
+                        this.mouseY = Math.max(-Math.PI/2, Math.min(Math.PI/2, this.mouseY));
+                    }
+                });
+
+                // Pointer lock
+                this.renderer.domElement.addEventListener('click', () => {
+                    this.renderer.domElement.requestPointerLock();
+                });
+            }
+
+            startRenderLoop() {
+                const animate = () => {
+                    this.animationId = requestAnimationFrame(animate);
+                    this.update();
+                    this.render();
+                };
+                animate();
+            }
+
+            update() {
+                // Rotate cube
+                if (this.cube) {
+                    this.cube.rotation.x += 0.01;
+                    this.cube.rotation.y += 0.01;
+                }
+
+                // Camera movement
+                const moveSpeed = 0.1;
+                const forward = new THREE.Vector3(0, 0, -1);
+                const right = new THREE.Vector3(1, 0, 0);
+
+                // Apply camera rotation
+                forward.applyQuaternion(this.camera.quaternion);
+                right.applyQuaternion(this.camera.quaternion);
+
+                // WASD movement
+                if (this.keys['keyw']) {
+                    this.camera.position.add(forward.multiplyScalar(moveSpeed));
+                }
+                if (this.keys['keys']) {
+                    this.camera.position.add(forward.multiplyScalar(-moveSpeed));
+                }
+                if (this.keys['keya']) {
+                    this.camera.position.add(right.multiplyScalar(-moveSpeed));
+                }
+                if (this.keys['keyd']) {
+                    this.camera.position.add(right.multiplyScalar(moveSpeed));
+                }
+
+                // Mouse look
+                this.camera.rotation.order = 'YXZ';
+                this.camera.rotation.y = -this.mouseX;
+                this.camera.rotation.x = -this.mouseY;
+            }
+
+            render() {
+                this.renderer.render(this.scene, this.camera);
+            }
+
+            updateStatus(status) {
+                const statusElement = document.getElementById('status');
+                if (statusElement) {
+                    statusElement.textContent = status;
+                }
+            }
+
+            handleResize() {
+                if (this.camera && this.renderer) {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                }
+            }
+        }
+
+        // Initialize game
+        const game = new OfflineGameTest();
+        
+        window.addEventListener('resize', () => {
+            game.handleResize();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            game.init();
+        });
+
+        // Make game available globally
+        window.game = game;
+    </script>
+</body>
+</html>

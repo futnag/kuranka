@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Performance Optimization Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #canvas {
+            display: block;
+        }
+        
+        #controls {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 5px;
+            z-index: 1000;
+            max-width: 300px;
+        }
+        
+        #controls h3 {
+            margin: 0 0 10px 0;
+            color: #00ff00;
+        }
+        
+        #controls button {
+            background: #333;
+            color: white;
+            border: 1px solid #666;
+            padding: 5px 10px;
+            margin: 2px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        #controls button:hover {
+            background: #555;
+        }
+        
+        #controls button.active {
+            background: #00aa00;
+        }
+        
+        #stats {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 15px;
+            border-radius: 5px;
+            z-index: 1000;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            min-width: 250px;
+        }
+        
+        #stats h4 {
+            margin: 0 0 10px 0;
+            color: #00ff00;
+        }
+        
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+        }
+        
+        .stat-value {
+            font-weight: bold;
+        }
+        
+        .fps-good { color: #00ff00; }
+        .fps-medium { color: #ffff00; }
+        .fps-bad { color: #ff0000; }
+        
+        #instructions {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 2000;
+        }
+        
+        #instructions.hidden {
+            display: none;
+        }
+        
+        #loadingScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 3000;
+            font-size: 18px;
+        }
+        
+        #loadingScreen.hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingScreen">
+        <div>Loading Performance Optimization Test...</div>
+    </div>
+    
+    <div id="instructions">
+        <h2>Performance Optimization Test</h2>
+        <p>This test demonstrates the performance optimization systems:</p>
+        <ul style="text-align: left;">
+            <li><strong>Frame Rate Monitoring:</strong> Real-time FPS tracking</li>
+            <li><strong>LOD System:</strong> Level of Detail optimization</li>
+            <li><strong>Culling System:</strong> Frustum and distance culling</li>
+            <li><strong>Auto Optimization:</strong> Automatic quality adjustment</li>
+        </ul>
+        <p><strong>Controls:</strong></p>
+        <ul style="text-align: left;">
+            <li>WASD - Move camera</li>
+            <li>Mouse - Look around</li>
+            <li>Use control panel to toggle optimizations</li>
+        </ul>
+        <button onclick="startTest()">Start Test</button>
+    </div>
+    
+    <div id="gameContainer">
+        <canvas id="canvas"></canvas>
+        
+        <div id="controls">
+            <h3>Performance Controls</h3>
+            <div>
+                <button id="togglePerformanceMonitoring" onclick="togglePerformanceMonitoring()">Performance Monitoring: ON</button>
+            </div>
+            <div>
+                <button id="toggleLOD" onclick="toggleLOD()">LOD System: ON</button>
+                <button id="toggleCulling" onclick="toggleCulling()">Culling: ON</button>
+            </div>
+            <div>
+                <button id="toggleAutoOptimization" onclick="toggleAutoOptimization()">Auto Optimization: ON</button>
+            </div>
+            <div>
+                <button onclick="addObjects()">Add Objects (+50)</button>
+                <button onclick="removeObjects()">Remove Objects (-50)</button>
+            </div>
+            <div>
+                <button onclick="simulateLowFPS()">Simulate Low FPS</button>
+                <button onclick="resetOptimizations()">Reset Optimizations</button>
+            </div>
+        </div>
+        
+        <div id="stats">
+            <h4>Performance Statistics</h4>
+            <div class="stat-row">
+                <span>FPS:</span>
+                <span id="fpsValue" class="stat-value fps-good">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Frame Time:</span>
+                <span id="frameTimeValue" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Memory:</span>
+                <span id="memoryValue" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Objects Total:</span>
+                <span id="objectsTotal" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Objects Visible:</span>
+                <span id="objectsVisible" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Objects Culled:</span>
+                <span id="objectsCulled" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>LOD Switches:</span>
+                <span id="lodSwitches" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>High LOD:</span>
+                <span id="highLOD" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Medium LOD:</span>
+                <span id="mediumLOD" class="stat-value">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Low LOD:</span>
+                <span id="lowLOD" class="stat-value">--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Performance Optimization Systems -->
+    <script src="client/performance-manager.js"></script>
+    <script src="client/culling-system.js"></script>
+    <script src="client/lod-system.js"></script>
+    
+    <script>
+        // Global variables
+        let scene, camera, renderer;
+        let performanceManager, cullingSystem, lodSystem;
+        let objects = [];
+        let isRunning = false;
+        let controls = {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            up: false,
+            down: false
+        };
+        let mouse = { x: 0, y: 0 };
+        let isPointerLocked = false;
+        
+        // Performance test settings
+        let performanceMonitoringEnabled = true;
+        let lodEnabled = true;
+        let cullingEnabled = true;
+        let autoOptimizationEnabled = true;
+        
+        function startTest() {
+            document.getElementById('instructions').classList.add('hidden');
+            initializeTest();
+        }
+        
+        async function initializeTest() {
+            try {
+                // Initialize Three.js
+                initThreeJS();
+                
+                // Initialize performance systems
+                initPerformanceSystems();
+                
+                // Create test scene
+                createTestScene();
+                
+                // Setup controls
+                setupControls();
+                
+                // Start render loop
+                isRunning = true;
+                animate();
+                
+                // Hide loading screen
+                document.getElementById('loadingScreen').classList.add('hidden');
+                
+                console.log('Performance optimization test initialized');
+            } catch (error) {
+                console.error('Failed to initialize test:', error);
+                alert('Failed to initialize test. Check console for details.');
+            }
+        }
+        
+        function initThreeJS() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB); // Sky blue
+            
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 10, 50);
+            
+            // Renderer
+            const canvas = document.getElementById('canvas');
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 50, 50);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+            
+            // Ground
+            const groundGeometry = new THREE.PlaneGeometry(200, 200);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x90EE90 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+        }
+        
+        function initPerformanceSystems() {
+            // Performance Manager
+            performanceManager = new PerformanceManager();
+            performanceManager.startMonitoring();
+            performanceManager.onPerformanceUpdate = updatePerformanceUI;
+            
+            // Culling System
+            cullingSystem = new CullingSystem();
+            
+            // LOD System
+            lodSystem = new LODSystem();
+            
+            console.log('Performance systems initialized');
+        }
+        
+        function createTestScene() {
+            // Create initial set of objects
+            addObjects(100); // Start with 100 objects
+        }
+        
+        function addObjects(count = 50) {
+            const geometries = [
+                new THREE.BoxGeometry(1, 1, 1),
+                new THREE.SphereGeometry(0.5, 16, 16),
+                new THREE.ConeGeometry(0.5, 1, 8),
+                new THREE.CylinderGeometry(0.3, 0.3, 1, 8)
+            ];
+            
+            const materials = [
+                new THREE.MeshLambertMaterial({ color: 0xff0000 }),
+                new THREE.MeshLambertMaterial({ color: 0x00ff00 }),
+                new THREE.MeshLambertMaterial({ color: 0x0000ff }),
+                new THREE.MeshLambertMaterial({ color: 0xffff00 }),
+                new THREE.MeshLambertMaterial({ color: 0xff00ff }),
+                new THREE.MeshLambertMaterial({ color: 0x00ffff })
+            ];
+            
+            for (let i = 0; i < count; i++) {
+                const geometry = geometries[Math.floor(Math.random() * geometries.length)];
+                const material = materials[Math.floor(Math.random() * materials.length)];
+                const mesh = new THREE.Mesh(geometry, material);
+                
+                // Random position
+                mesh.position.set(
+                    (Math.random() - 0.5) * 400,
+                    Math.random() * 20 + 1,
+                    (Math.random() - 0.5) * 400
+                );
+                
+                // Random rotation
+                mesh.rotation.set(
+                    Math.random() * Math.PI,
+                    Math.random() * Math.PI,
+                    Math.random() * Math.PI
+                );
+                
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                
+                scene.add(mesh);
+                objects.push(mesh);
+                
+                // Register for performance optimizations
+                if (lodEnabled) {
+                    lodSystem.registerObject(mesh);
+                }
+                
+                if (cullingEnabled) {
+                    cullingSystem.setupObjectForCulling(mesh);
+                }
+            }
+            
+            console.log(`Added ${count} objects. Total: ${objects.length}`);
+        }
+        
+        function removeObjects(count = 50) {
+            const toRemove = Math.min(count, objects.length);
+            
+            for (let i = 0; i < toRemove; i++) {
+                const obj = objects.pop();
+                if (obj) {
+                    scene.remove(obj);
+                    lodSystem.unregisterObject(obj);
+                    
+                    // Dispose geometry and material
+                    if (obj.geometry) obj.geometry.dispose();
+                    if (obj.material) obj.material.dispose();
+                }
+            }
+            
+            console.log(`Removed ${toRemove} objects. Total: ${objects.length}`);
+        }
+        
+        function setupControls() {
+            // Keyboard controls
+            document.addEventListener('keydown', (event) => {
+                switch (event.code) {
+                    case 'KeyW': controls.forward = true; break;
+                    case 'KeyS': controls.backward = true; break;
+                    case 'KeyA': controls.left = true; break;
+                    case 'KeyD': controls.right = true; break;
+                    case 'Space': controls.up = true; event.preventDefault(); break;
+                    case 'ShiftLeft': controls.down = true; break;
+                }
+            });
+            
+            document.addEventListener('keyup', (event) => {
+                switch (event.code) {
+                    case 'KeyW': controls.forward = false; break;
+                    case 'KeyS': controls.backward = false; break;
+                    case 'KeyA': controls.left = false; break;
+                    case 'KeyD': controls.right = false; break;
+                    case 'Space': controls.up = false; break;
+                    case 'ShiftLeft': controls.down = false; break;
+                }
+            });
+            
+            // Mouse controls
+            document.addEventListener('click', () => {
+                if (!isPointerLocked) {
+                    document.body.requestPointerLock();
+                }
+            });
+            
+            document.addEventListener('pointerlockchange', () => {
+                isPointerLocked = document.pointerLockElement === document.body;
+            });
+            
+            document.addEventListener('mousemove', (event) => {
+                if (isPointerLocked) {
+                    mouse.x += event.movementX * 0.002;
+                    mouse.y += event.movementY * 0.002;
+                    mouse.y = Math.max(-Math.PI/2, Math.min(Math.PI/2, mouse.y));
+                }
+            });
+            
+            // Window resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+        
+        function updateCamera() {
+            // Apply mouse rotation
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = mouse.x;
+            camera.rotation.x = mouse.y;
+            
+            // Movement
+            const moveSpeed = 0.5;
+            const direction = new THREE.Vector3();
+            
+            if (controls.forward) direction.z -= moveSpeed;
+            if (controls.backward) direction.z += moveSpeed;
+            if (controls.left) direction.x -= moveSpeed;
+            if (controls.right) direction.x += moveSpeed;
+            if (controls.up) direction.y += moveSpeed;
+            if (controls.down) direction.y -= moveSpeed;
+            
+            // Apply camera rotation to movement direction
+            direction.applyQuaternion(camera.quaternion);
+            camera.position.add(direction);
+        }
+        
+        function animate() {
+            if (!isRunning) return;
+            
+            requestAnimationFrame(animate);
+            
+            // Update camera
+            updateCamera();
+            
+            // Update performance systems
+            if (performanceMonitoringEnabled && performanceManager) {
+                performanceManager.update();
+            }
+            
+            if (cullingEnabled && cullingSystem) {
+                cullingSystem.update(camera, scene);
+            }
+            
+            if (lodEnabled && lodSystem) {
+                lodSystem.update(camera);
+            }
+            
+            // Render
+            renderer.render(scene, camera);
+        }
+        
+        function updatePerformanceUI(stats) {
+            // Update FPS display
+            const fpsElement = document.getElementById('fpsValue');
+            fpsElement.textContent = Math.round(stats.averageFPS);
+            
+            // Color code FPS
+            fpsElement.className = 'stat-value ';
+            if (stats.averageFPS >= 50) {
+                fpsElement.className += 'fps-good';
+            } else if (stats.averageFPS >= 30) {
+                fpsElement.className += 'fps-medium';
+            } else {
+                fpsElement.className += 'fps-bad';
+            }
+            
+            // Update other stats
+            document.getElementById('frameTimeValue').textContent = stats.frameTime.toFixed(1) + 'ms';
+            document.getElementById('memoryValue').textContent = stats.memoryUsage.toFixed(1) + 'MB';
+            
+            // Update culling stats
+            if (cullingSystem) {
+                const cullStats = cullingSystem.getStats();
+                document.getElementById('objectsTotal').textContent = cullStats.totalObjects;
+                document.getElementById('objectsVisible').textContent = cullStats.visibleObjects;
+                document.getElementById('objectsCulled').textContent = cullStats.culledObjects;
+            }
+            
+            // Update LOD stats
+            if (lodSystem) {
+                const lodStats = lodSystem.getStats();
+                document.getElementById('lodSwitches').textContent = lodStats.lodSwitches;
+                document.getElementById('highLOD').textContent = lodStats.highLOD;
+                document.getElementById('mediumLOD').textContent = lodStats.mediumLOD;
+                document.getElementById('lowLOD').textContent = lodStats.lowLOD;
+            }
+        }
+        
+        // Control functions
+        function togglePerformanceMonitoring() {
+            performanceMonitoringEnabled = !performanceMonitoringEnabled;
+            const button = document.getElementById('togglePerformanceMonitoring');
+            
+            if (performanceMonitoringEnabled) {
+                performanceManager.startMonitoring();
+                button.textContent = 'Performance Monitoring: ON';
+                button.classList.add('active');
+            } else {
+                performanceManager.stopMonitoring();
+                button.textContent = 'Performance Monitoring: OFF';
+                button.classList.remove('active');
+            }
+        }
+        
+        function toggleLOD() {
+            lodEnabled = !lodEnabled;
+            const button = document.getElementById('toggleLOD');
+            
+            lodSystem.updateSettings({ enabled: lodEnabled });
+            
+            if (lodEnabled) {
+                button.textContent = 'LOD System: ON';
+                button.classList.add('active');
+                // Re-register objects
+                objects.forEach(obj => lodSystem.registerObject(obj));
+            } else {
+                button.textContent = 'LOD System: OFF';
+                button.classList.remove('active');
+                // Unregister objects
+                objects.forEach(obj => lodSystem.unregisterObject(obj));
+            }
+        }
+        
+        function toggleCulling() {
+            cullingEnabled = !cullingEnabled;
+            const button = document.getElementById('toggleCulling');
+            
+            cullingSystem.updateSettings({
+                enableFrustumCulling: cullingEnabled,
+                enableDistanceCulling: cullingEnabled
+            });
+            
+            if (cullingEnabled) {
+                button.textContent = 'Culling: ON';
+                button.classList.add('active');
+            } else {
+                button.textContent = 'Culling: OFF';
+                button.classList.remove('active');
+                // Make all objects visible
+                objects.forEach(obj => obj.visible = true);
+            }
+        }
+        
+        function toggleAutoOptimization() {
+            autoOptimizationEnabled = !autoOptimizationEnabled;
+            const button = document.getElementById('toggleAutoOptimization');
+            
+            performanceManager.updateSettings({ autoOptimize: autoOptimizationEnabled });
+            
+            if (autoOptimizationEnabled) {
+                button.textContent = 'Auto Optimization: ON';
+                button.classList.add('active');
+            } else {
+                button.textContent = 'Auto Optimization: OFF';
+                button.classList.remove('active');
+            }
+        }
+        
+        function simulateLowFPS() {
+            // Temporarily disable optimizations to simulate low FPS
+            const wasLODEnabled = lodEnabled;
+            const wasCullingEnabled = cullingEnabled;
+            
+            if (lodEnabled) toggleLOD();
+            if (cullingEnabled) toggleCulling();
+            
+            // Add many objects to stress the system
+            addObjects(200);
+            
+            setTimeout(() => {
+                // Re-enable optimizations after 5 seconds
+                if (wasLODEnabled && !lodEnabled) toggleLOD();
+                if (wasCullingEnabled && !cullingEnabled) toggleCulling();
+                
+                console.log('Low FPS simulation ended - optimizations re-enabled');
+            }, 5000);
+            
+            console.log('Simulating low FPS for 5 seconds...');
+        }
+        
+        function resetOptimizations() {
+            // Reset all systems to default state
+            performanceManager.updateSettings({
+                targetFPS: 60,
+                autoOptimize: true,
+                enableLOD: true,
+                enableCulling: true
+            });
+            
+            performanceManager.updateLODSettings({
+                high: { distance: 50, detail: 1.0 },
+                medium: { distance: 100, detail: 0.7 },
+                low: { distance: 200, detail: 0.4 },
+                veryLow: { distance: 300, detail: 0.2 }
+            });
+            
+            cullingSystem.updateSettings({
+                enableFrustumCulling: true,
+                enableDistanceCulling: true,
+                maxRenderDistance: 500
+            });
+            
+            lodSystem.updateSettings({
+                enabled: true,
+                hysteresis: 5,
+                updateFrequency: 10
+            });
+            
+            console.log('Optimizations reset to defaults');
+        }
+        
+        // Initialize when page loads
+        window.addEventListener('load', () => {
+            console.log('Performance optimization test ready');
+        });
+    </script>
+</body>
+</html>

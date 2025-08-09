@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Bot System Test</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background-color: #1a1a1a;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background-color: #45a049;
+        }
+        
+        button:disabled {
+            background-color: #666;
+            cursor: not-allowed;
+        }
+        
+        .status {
+            background-color: #2a2a2a;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .bot-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .bot-card {
+            background-color: #2a2a2a;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #4CAF50;
+        }
+        
+        .bot-card.dead {
+            border-left-color: #f44336;
+            opacity: 0.7;
+        }
+        
+        .bot-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .bot-name {
+            font-weight: bold;
+            font-size: 16px;
+        }
+        
+        .bot-difficulty {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        
+        .difficulty-easy { background-color: #4CAF50; }
+        .difficulty-medium { background-color: #FF9800; }
+        .difficulty-hard { background-color: #f44336; }
+        
+        .bot-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 14px;
+        }
+        
+        .stat {
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .health-bar {
+            width: 100%;
+            height: 6px;
+            background-color: #444;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background-color: #4CAF50;
+            transition: width 0.3s ease;
+        }
+        
+        .health-fill.low {
+            background-color: #f44336;
+        }
+        
+        .health-fill.medium {
+            background-color: #FF9800;
+        }
+        
+        .log {
+            background-color: #1a1a1a;
+            padding: 15px;
+            border-radius: 8px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            border: 1px solid #444;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            padding: 2px 0;
+        }
+        
+        .log-entry.info { color: #4CAF50; }
+        .log-entry.warning { color: #FF9800; }
+        .log-entry.error { color: #f44336; }
+        
+        .game-canvas {
+            width: 100%;
+            height: 400px;
+            background-color: #000;
+            border: 2px solid #444;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 AI Bot System Test</h1>
+            <p>Testing the AI bot implementation for the browser FPS game</p>
+        </div>
+        
+        <div class="controls">
+            <button onclick="startServer()">Start Server</button>
+            <button onclick="connectClient()">Connect Client</button>
+            <button onclick="addBot('easy')">Add Easy Bot</button>
+            <button onclick="addBot('medium')">Add Medium Bot</button>
+            <button onclick="addBot('hard')">Add Hard Bot</button>
+            <button onclick="startSinglePlayer()">Start Single Player</button>
+            <button onclick="simulateCombat()">Simulate Combat</button>
+            <button onclick="clearBots()">Clear All Bots</button>
+        </div>
+        
+        <div class="status">
+            <h3>System Status</h3>
+            <div id="status-content">
+                <p>🔴 Server: Disconnected</p>
+                <p>🔴 Client: Disconnected</p>
+                <p>🤖 Bots: 0 active</p>
+                <p>🎮 Game Mode: None</p>
+            </div>
+        </div>
+        
+        <div class="game-canvas" id="game-canvas">
+            <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">
+                <p>Game Canvas - AI Bot Visualization</p>
+            </div>
+        </div>
+        
+        <div class="bot-list" id="bot-list">
+            <!-- Bot cards will be dynamically added here -->
+        </div>
+        
+        <div>
+            <h3>System Log</h3>
+            <div class="log" id="system-log">
+                <div class="log-entry info">System initialized - Ready to test AI bot system</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Mock AI Bot System for Testing
+        class MockAIBotSystem {
+            constructor() {
+                this.bots = new Map();
+                this.isServerRunning = false;
+                this.isClientConnected = false;
+                this.gameMode = 'none';
+                this.botIdCounter = 1;
+            }
+            
+            startServer() {
+                this.isServerRunning = true;
+                this.log('Server started successfully', 'info');
+                this.updateStatus();
+            }
+            
+            connectClient() {
+                if (!this.isServerRunning) {
+                    this.log('Cannot connect client - server not running', 'error');
+                    return;
+                }
+                this.isClientConnected = true;
+                this.log('Client connected to server', 'info');
+                this.updateStatus();
+            }
+            
+            addBot(difficulty = 'medium') {
+                if (!this.isServerRunning) {
+                    this.log('Cannot add bot - server not running', 'error');
+                    return;
+                }
+                
+                const botId = `bot_${this.botIdCounter++}`;
+                const bot = {
+                    id: botId,
+                    name: `Bot_${botId.substring(4)}`,
+                    difficulty: difficulty,
+                    health: 100,
+                    maxHealth: 100,
+                    isAlive: true,
+                    kills: 0,
+                    deaths: 0,
+                    score: 0,
+                    state: 'patrol',
+                    position: { x: Math.random() * 20 - 10, y: 1, z: Math.random() * 20 - 10 },
+                    target: null
+                };
+                
+                this.bots.set(botId, bot);
+                this.log(`Added ${difficulty} difficulty bot: ${bot.name}`, 'info');
+                this.updateBotDisplay();
+                this.updateStatus();
+                
+                // Simulate bot behavior
+                this.simulateBotBehavior(botId);
+            }
+            
+            simulateBotBehavior(botId) {
+                const bot = this.bots.get(botId);
+                if (!bot || !bot.isAlive) return;
+                
+                // Simulate state changes
+                setInterval(() => {
+                    if (!this.bots.has(botId) || !this.bots.get(botId).isAlive) return;
+                    
+                    const states = ['patrol', 'chase', 'attack', 'search'];
+                    const newState = states[Math.floor(Math.random() * states.length)];
+                    
+                    if (bot.state !== newState) {
+                        bot.state = newState;
+                        this.log(`${bot.name} changed state to: ${newState}`, 'info');
+                        this.updateBotDisplay();
+                    }
+                }, 2000 + Math.random() * 3000);
+            }
+            
+            startSinglePlayer() {
+                if (!this.isClientConnected) {
+                    this.log('Cannot start single player - client not connected', 'error');
+                    return;
+                }
+                
+                this.gameMode = 'singleplayer';
+                this.log('Single player mode started', 'info');
+                
+                // Add some bots automatically
+                if (this.bots.size === 0) {
+                    this.addBot('easy');
+                    this.addBot('medium');
+                    this.addBot('hard');
+                }
+                
+                this.updateStatus();
+            }
+            
+            simulateCombat() {
+                if (this.bots.size < 2) {
+                    this.log('Need at least 2 bots for combat simulation', 'warning');
+                    return;
+                }
+                
+                const aliveBots = Array.from(this.bots.values()).filter(bot => bot.isAlive);
+                if (aliveBots.length < 2) {
+                    this.log('Need at least 2 alive bots for combat', 'warning');
+                    return;
+                }
+                
+                const attacker = aliveBots[Math.floor(Math.random() * aliveBots.length)];
+                const victim = aliveBots.find(bot => bot.id !== attacker.id);
+                
+                if (!victim) return;
+                
+                const damage = 20 + Math.random() * 30;
+                victim.health = Math.max(0, victim.health - damage);
+                
+                this.log(`${attacker.name} dealt ${damage.toFixed(1)} damage to ${victim.name}`, 'warning');
+                
+                if (victim.health <= 0) {
+                    victim.isAlive = false;
+                    victim.deaths++;
+                    attacker.kills++;
+                    attacker.score += 100;
+                    
+                    this.log(`${victim.name} was eliminated by ${attacker.name}!`, 'error');
+                    
+                    // Respawn after 3 seconds
+                    setTimeout(() => {
+                        victim.health = victim.maxHealth;
+                        victim.isAlive = true;
+                        this.log(`${victim.name} respawned`, 'info');
+                        this.updateBotDisplay();
+                    }, 3000);
+                }
+                
+                this.updateBotDisplay();
+            }
+            
+            clearBots() {
+                this.bots.clear();
+                this.log('All bots removed', 'info');
+                this.updateBotDisplay();
+                this.updateStatus();
+            }
+            
+            updateStatus() {
+                const statusContent = document.getElementById('status-content');
+                statusContent.innerHTML = `
+                    <p>${this.isServerRunning ? '🟢' : '🔴'} Server: ${this.isServerRunning ? 'Running' : 'Stopped'}</p>
+                    <p>${this.isClientConnected ? '🟢' : '🔴'} Client: ${this.isClientConnected ? 'Connected' : 'Disconnected'}</p>
+                    <p>🤖 Bots: ${this.bots.size} active (${Array.from(this.bots.values()).filter(b => b.isAlive).length} alive)</p>
+                    <p>🎮 Game Mode: ${this.gameMode}</p>
+                `;
+            }
+            
+            updateBotDisplay() {
+                const botList = document.getElementById('bot-list');
+                botList.innerHTML = '';
+                
+                this.bots.forEach(bot => {
+                    const botCard = document.createElement('div');
+                    botCard.className = `bot-card ${bot.isAlive ? '' : 'dead'}`;
+                    
+                    const healthPercent = (bot.health / bot.maxHealth) * 100;
+                    const healthClass = healthPercent > 60 ? '' : healthPercent > 30 ? 'medium' : 'low';
+                    
+                    botCard.innerHTML = `
+                        <div class="bot-header">
+                            <div class="bot-name">${bot.name}</div>
+                            <div class="bot-difficulty difficulty-${bot.difficulty}">${bot.difficulty}</div>
+                        </div>
+                        <div class="bot-stats">
+                            <div class="stat">
+                                <span>Health:</span>
+                                <span>${bot.health.toFixed(0)}/${bot.maxHealth}</span>
+                            </div>
+                            <div class="stat">
+                                <span>State:</span>
+                                <span>${bot.state}</span>
+                            </div>
+                            <div class="stat">
+                                <span>Kills:</span>
+                                <span>${bot.kills}</span>
+                            </div>
+                            <div class="stat">
+                                <span>Deaths:</span>
+                                <span>${bot.deaths}</span>
+                            </div>
+                            <div class="stat">
+                                <span>Score:</span>
+                                <span>${bot.score}</span>
+                            </div>
+                            <div class="stat">
+                                <span>Status:</span>
+                                <span>${bot.isAlive ? '🟢 Alive' : '🔴 Dead'}</span>
+                            </div>
+                        </div>
+                        <div class="health-bar">
+                            <div class="health-fill ${healthClass}" style="width: ${healthPercent}%"></div>
+                        </div>
+                    `;
+                    
+                    botList.appendChild(botCard);
+                });
+            }
+            
+            log(message, type = 'info') {
+                const logElement = document.getElementById('system-log');
+                const timestamp = new Date().toLocaleTimeString();
+                const logEntry = document.createElement('div');
+                logEntry.className = `log-entry ${type}`;
+                logEntry.textContent = `[${timestamp}] ${message}`;
+                
+                logElement.appendChild(logEntry);
+                logElement.scrollTop = logElement.scrollHeight;
+                
+                // Keep only last 50 log entries
+                while (logElement.children.length > 50) {
+                    logElement.removeChild(logElement.firstChild);
+                }
+            }
+        }
+        
+        // Initialize the mock system
+        const botSystem = new MockAIBotSystem();
+        
+        // Global functions for buttons
+        function startServer() {
+            botSystem.startServer();
+        }
+        
+        function connectClient() {
+            botSystem.connectClient();
+        }
+        
+        function addBot(difficulty) {
+            botSystem.addBot(difficulty);
+        }
+        
+        function startSinglePlayer() {
+            botSystem.startSinglePlayer();
+        }
+        
+        function simulateCombat() {
+            botSystem.simulateCombat();
+        }
+        
+        function clearBots() {
+            botSystem.clearBots();
+        }
+        
+        // Auto-simulate combat every 5 seconds when in single player mode
+        setInterval(() => {
+            if (botSystem.gameMode === 'singleplayer' && botSystem.bots.size > 1) {
+                botSystem.simulateCombat();
+            }
+        }, 5000);
+        
+        // Initial status update
+        botSystem.updateStatus();
+    </script>
+</body>
+</html>

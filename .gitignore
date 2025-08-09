@@ -1,0 +1,199 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Production builds
+dist/
+build/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output
+
+# Grunt intermediate storage
+.grunt
+
+# Bower dependency directory
+bower_components
+
+# node-waf configuration
+.lock-wscript
+
+# Compiled binary addons
+build/Release
+
+# Dependency directories
+jspm_packages/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Microbundle cache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# parcel-bundler cache
+.cache
+.parcel-cache
+
+# Next.js build output
+.next
+
+# Nuxt.js build / generate output
+.nuxt
+
+# Gatsby files
+.cache/
+public
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Temporary folders
+tmp/
+temp/
+
+# Game-specific files
+# Test reports (keep structure but ignore generated content)
+test-reports/*.json
+test-reports/*.html
+test-reports/*.xml
+
+# Debug files
+debug-*.html
+debug-*.js
+
+# Performance test files
+perf-test-*.html
+
+# Local test files (keep the main test files but ignore temporary ones)
+test-*.local.html
+*-test-local.*
+
+# Webpack dev server files
+.webpack/
+
+# Hot reload files
+*.hot-update.js
+*.hot-update.json
+
+# Jest coverage
+coverage/
+
+# ESLint cache
+.eslintcache
+
+# Prettier cache
+.prettiercache
+
+# Webpack bundle analyzer
+bundle-analyzer-report.html
+
+# Local development files
+local-*
+*.local
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Archive files
+*.zip
+*.tar.gz
+*.rar
+
+# Game assets (if large)
+# Uncomment if you have large asset files that shouldn't be in git
+# assets/models/*.fbx
+# assets/textures/*.png
+# assets/audio/*.wav
+# assets/audio/*.mp3
+
+# Local configuration overrides
+config.local.js
+config.local.json
+
+# Database files (if using local database for development)
+*.db
+*.sqlite
+*.sqlite3
+
+# Certificate files
+*.pem
+*.key
+*.crt
+
+# Docker files (if not using Docker)
+# Dockerfile.local
+# docker-compose.override.yml
+
+# Kiro IDE specific (keep the main .kiro structure but ignore temporary files)
+.kiro/cache/
+.kiro/temp/
+.kiro/logs/
+
+# Keep important Kiro files
+!.kiro/specs/
+!.kiro/settings/

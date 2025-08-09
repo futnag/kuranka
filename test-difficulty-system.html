@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Difficulty System Test - FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #testControls {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 5px;
+            border: 2px solid #333;
+        }
+        
+        #testControls h3 {
+            margin: 0 0 10px 0;
+            color: #ffaa44;
+        }
+        
+        #testControls button {
+            display: block;
+            width: 100%;
+            margin: 5px 0;
+            padding: 8px;
+            background: rgba(68,68,68,0.7);
+            border: 1px solid #666;
+            border-radius: 3px;
+            color: white;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        #testControls button:hover {
+            background: rgba(68,68,68,1);
+            border-color: #888;
+        }
+        
+        #testControls select {
+            width: 100%;
+            margin: 5px 0;
+            padding: 5px;
+            background: rgba(68,68,68,0.7);
+            border: 1px solid #666;
+            border-radius: 3px;
+            color: white;
+            font-family: 'Courier New', monospace;
+        }
+        
+        #testResults {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 5px;
+            border: 2px solid #333;
+            max-width: 300px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        #testResults h3 {
+            margin: 0 0 10px 0;
+            color: #44ff44;
+        }
+        
+        .test-result {
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        
+        .test-result.success {
+            background: rgba(68,255,68,0.2);
+            border-left: 3px solid #44ff44;
+        }
+        
+        .test-result.error {
+            background: rgba(255,68,68,0.2);
+            border-left: 3px solid #ff4444;
+        }
+        
+        .test-result.info {
+            background: rgba(68,170,255,0.2);
+            border-left: 3px solid #44aaff;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="testControls">
+            <h3>Difficulty System Test</h3>
+            
+            <button onclick="connectToServer()">Connect to Server</button>
+            <button onclick="startSinglePlayer()">Start Single Player</button>
+            
+            <hr style="margin: 10px 0; border-color: #666;">
+            
+            <label>Difficulty Level:</label>
+            <select id="difficultySelect">
+                <option value="easy">Easy</option>
+                <option value="medium" selected>Medium</option>
+                <option value="hard">Hard</option>
+                <option value="expert">Expert</option>
+            </select>
+            
+            <button onclick="setDifficulty()">Set Difficulty</button>
+            <button onclick="toggleAdaptiveDifficulty()">Toggle Adaptive</button>
+            <button onclick="applyToExistingBots()">Apply to Existing Bots</button>
+            
+            <hr style="margin: 10px 0; border-color: #666;">
+            
+            <button onclick="addBot()">Add Bot</button>
+            <button onclick="getDifficultyStats()">Get Difficulty Stats</button>
+            <button onclick="testAllDifficulties()">Test All Difficulties</button>
+            
+            <hr style="margin: 10px 0; border-color: #666;">
+            
+            <button onclick="clearResults()">Clear Results</button>
+        </div>
+        
+        <div id="testResults">
+            <h3>Test Results</h3>
+            <div id="resultsList"></div>
+        </div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Socket.io -->
+    <script src="/socket.io/socket.io.js"></script>
+    
+    <!-- Game modules -->
+    <script type="module">
+        import { GameManager } from './client/game-manager.js';
+        import { PhysicsManager } from './client/physics-manager.js';
+        
+        // Global variables for testing
+        let scene, camera, renderer, gameManager, physicsManager;
+        let isConnected = false;
+        let adaptiveDifficultyEnabled = true;
+        
+        // Initialize the test environment
+        function init() {
+            // Create scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            
+            // Create camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 2, 5);
+            
+            // Create renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('gameContainer').appendChild(renderer.domElement);
+            
+            // Add lighting
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 10, 5);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+            
+            // Add ground
+            const groundGeometry = new THREE.PlaneGeometry(100, 100);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x90EE90 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+            
+            // Initialize physics manager
+            physicsManager = new PhysicsManager();
+            
+            // Initialize game manager
+            gameManager = new GameManager(scene, camera, physicsManager);
+            
+            // Set up test event listeners
+            setupTestEventListeners();
+            
+            // Start render loop
+            animate();
+            
+            addResult('Test environment initialized', 'success');
+        }
+        
+        function setupTestEventListeners() {
+            // Listen for difficulty-related events
+            document.addEventListener('setDifficulty', (event) => {
+                addResult(`Setting difficulty to: ${event.detail.difficulty}`, 'info');
+            });
+            
+            document.addEventListener('setAdaptiveDifficulty', (event) => {
+                addResult(`Setting adaptive difficulty: ${event.detail.enabled}`, 'info');
+            });
+            
+            document.addEventListener('applyDifficultyToExistingBots', (event) => {
+                addResult(`Applying difficulty ${event.detail.difficulty} to existing bots`, 'info');
+            });
+            
+            document.addEventListener('requestDifficultyStats', () => {
+                addResult('Requesting difficulty stats', 'info');
+            });
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (physicsManager) {
+                physicsManager.update(1/60);
+            }
+            
+            if (gameManager) {
+                gameManager.update(1/60);
+            }
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Test functions
+        window.connectToServer = function() {
+            if (gameManager && gameManager.networkManager) {
+                gameManager.networkManager.connect('TestPlayer');
+                addResult('Attempting to connect to server...', 'info');
+                
+                // Check connection status after a delay
+                setTimeout(() => {
+                    const status = gameManager.networkManager.getConnectionStatus();
+                    if (status.isConnected) {
+                        isConnected = true;
+                        addResult('Connected to server successfully', 'success');
+                    } else {
+                        addResult('Failed to connect to server', 'error');
+                    }
+                }, 2000);
+            }
+        };
+        
+        window.startSinglePlayer = function() {
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            gameManager.startSinglePlayerMode({
+                difficulty: 'medium',
+                botCount: 3
+            });
+            addResult('Starting single player mode', 'info');
+        };
+        
+        window.setDifficulty = function() {
+            const difficulty = document.getElementById('difficultySelect').value;
+            
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            // Trigger difficulty change event
+            const event = new CustomEvent('setDifficulty', {
+                detail: { difficulty: difficulty }
+            });
+            document.dispatchEvent(event);
+        };
+        
+        window.toggleAdaptiveDifficulty = function() {
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            adaptiveDifficultyEnabled = !adaptiveDifficultyEnabled;
+            
+            const event = new CustomEvent('setAdaptiveDifficulty', {
+                detail: { enabled: adaptiveDifficultyEnabled }
+            });
+            document.dispatchEvent(event);
+        };
+        
+        window.applyToExistingBots = function() {
+            const difficulty = document.getElementById('difficultySelect').value;
+            
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            const event = new CustomEvent('applyDifficultyToExistingBots', {
+                detail: { difficulty: difficulty }
+            });
+            document.dispatchEvent(event);
+        };
+        
+        window.addBot = function() {
+            const difficulty = document.getElementById('difficultySelect').value;
+            
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            gameManager.addBotManually(difficulty);
+            addResult(`Adding bot with ${difficulty} difficulty`, 'info');
+        };
+        
+        window.getDifficultyStats = function() {
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            const event = new CustomEvent('requestDifficultyStats');
+            document.dispatchEvent(event);
+        };
+        
+        window.testAllDifficulties = function() {
+            if (!isConnected) {
+                addResult('Must connect to server first', 'error');
+                return;
+            }
+            
+            const difficulties = ['easy', 'medium', 'hard', 'expert'];
+            let currentIndex = 0;
+            
+            function testNextDifficulty() {
+                if (currentIndex >= difficulties.length) {
+                    addResult('All difficulty tests completed', 'success');
+                    return;
+                }
+                
+                const difficulty = difficulties[currentIndex];
+                addResult(`Testing difficulty: ${difficulty}`, 'info');
+                
+                // Set difficulty
+                const event = new CustomEvent('setDifficulty', {
+                    detail: { difficulty: difficulty }
+                });
+                document.dispatchEvent(event);
+                
+                // Add a bot with this difficulty
+                setTimeout(() => {
+                    gameManager.addBotManually(difficulty);
+                    addResult(`Added ${difficulty} bot`, 'success');
+                    
+                    currentIndex++;
+                    setTimeout(testNextDifficulty, 1000);
+                }, 500);
+            }
+            
+            testNextDifficulty();
+        };
+        
+        window.clearResults = function() {
+            document.getElementById('resultsList').innerHTML = '';
+        };
+        
+        function addResult(message, type = 'info') {
+            const resultsList = document.getElementById('resultsList');
+            const resultDiv = document.createElement('div');
+            resultDiv.className = `test-result ${type}`;
+            resultDiv.innerHTML = `
+                <div style="font-weight: bold;">${new Date().toLocaleTimeString()}</div>
+                <div>${message}</div>
+            `;
+            resultsList.appendChild(resultDiv);
+            resultsList.scrollTop = resultsList.scrollHeight;
+        }
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Initialize when page loads
+        init();
+    </script>
+</body>
+</html>

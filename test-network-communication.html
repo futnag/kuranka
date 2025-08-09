@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Communication Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #1a1a1a;
+            color: white;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .test-section {
+            background-color: #2a2a2a;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border: 1px solid #444;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 3px;
+        }
+        .status.success { background-color: #2d5a2d; border: 1px solid #4a8a4a; }
+        .status.error { background-color: #5a2d2d; border: 1px solid #8a4a4a; }
+        .status.info { background-color: #2d2d5a; border: 1px solid #4a4a8a; }
+        button {
+            background-color: #4a4a4a;
+            color: white;
+            border: 1px solid #666;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #5a5a5a; }
+        button:disabled { background-color: #2a2a2a; cursor: not-allowed; }
+        #log {
+            background-color: #1a1a1a;
+            border: 1px solid #444;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin: 10px 0;
+        }
+        input {
+            background-color: #3a3a3a;
+            color: white;
+            border: 1px solid #666;
+            padding: 5px 10px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Network Communication Test</h1>
+        <p>This page tests the client-server communication system for the FPS game.</p>
+        
+        <div class="test-section">
+            <h2>Connection Status</h2>
+            <div id="connectionStatus" class="status info">Not connected</div>
+            <div class="controls">
+                <input type="text" id="playerName" placeholder="Player Name" value="TestPlayer">
+                <button id="connectBtn">Connect</button>
+                <button id="disconnectBtn" disabled>Disconnect</button>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Player Actions</h2>
+            <div class="controls">
+                <button id="moveBtn" disabled>Send Movement</button>
+                <button id="shootBtn" disabled>Send Shoot</button>
+                <button id="weaponBtn" disabled>Switch Weapon</button>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Game State</h2>
+            <div id="gameState">
+                <p>Players in game: <span id="playerCount">0</span></p>
+                <div id="playerList"></div>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Activity Log</h2>
+            <div id="log"></div>
+            <button onclick="clearLog()">Clear Log</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { NetworkManager } from './client/network-manager.js';
+        
+        let networkManager = null;
+        let isConnected = false;
+        let playerCount = 0;
+        let players = new Map();
+        
+        // DOM elements
+        const connectionStatus = document.getElementById('connectionStatus');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const playerNameInput = document.getElementById('playerName');
+        const moveBtn = document.getElementById('moveBtn');
+        const shootBtn = document.getElementById('shootBtn');
+        const weaponBtn = document.getElementById('weaponBtn');
+        const playerCountSpan = document.getElementById('playerCount');
+        const playerListDiv = document.getElementById('playerList');
+        const logDiv = document.getElementById('log');
+        
+        // Logging function
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.style.color = type === 'error' ? '#ff6666' : 
+                                  type === 'success' ? '#66ff66' : 
+                                  type === 'warning' ? '#ffff66' : '#cccccc';
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(logEntry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        function clearLog() {
+            logDiv.innerHTML = '';
+        }
+        
+        // Update UI state
+        function updateUI() {
+            connectBtn.disabled = isConnected;
+            disconnectBtn.disabled = !isConnected;
+            moveBtn.disabled = !isConnected;
+            shootBtn.disabled = !isConnected;
+            weaponBtn.disabled = !isConnected;
+            
+            connectionStatus.textContent = isConnected ? 'Connected' : 'Not connected';
+            connectionStatus.className = `status ${isConnected ? 'success' : 'info'}`;
+            
+            playerCountSpan.textContent = playerCount.toString();
+            
+            // Update player list
+            playerListDiv.innerHTML = '';
+            players.forEach((player, id) => {
+                const playerDiv = document.createElement('div');
+                playerDiv.textContent = `${player.name} (${id.substring(0, 8)})`;
+                playerDiv.style.padding = '5px';
+                playerDiv.style.backgroundColor = '#3a3a3a';
+                playerDiv.style.margin = '2px 0';
+                playerDiv.style.borderRadius = '3px';
+                playerListDiv.appendChild(playerDiv);
+            });
+        }
+        
+        // Initialize network manager
+        function initNetworkManager() {
+            networkManager = new NetworkManager();
+            
+            // Set up event handlers
+            networkManager.onConnection(() => {
+                isConnected = true;
+                log('Connected to server', 'success');
+                updateUI();
+            });
+            
+            networkManager.onDisconnection((reason) => {
+                isConnected = false;
+                log(`Disconnected from server: ${reason}`, 'warning');
+                players.clear();
+                playerCount = 0;
+                updateUI();
+            });
+            
+            networkManager.onGameStateUpdate((gameState) => {
+                log('Received game state update', 'info');
+                if (gameState.players) {
+                    players.clear();
+                    gameState.players.forEach(player => {
+                        players.set(player.id, player);
+                    });
+                    playerCount = players.size;
+                    updateUI();
+                }
+            });
+            
+            networkManager.onPlayerJoined((playerData) => {
+                log(`Player joined: ${playerData.name}`, 'success');
+                players.set(playerData.id, playerData);
+                playerCount = players.size;
+                updateUI();
+            });
+            
+            networkManager.onPlayerLeft((playerId) => {
+                const player = players.get(playerId);
+                const playerName = player ? player.name : playerId.substring(0, 8);
+                log(`Player left: ${playerName}`, 'warning');
+                players.delete(playerId);
+                playerCount = players.size;
+                updateUI();
+            });
+            
+            networkManager.onPlayerUpdate((updateData) => {
+                const player = players.get(updateData.playerId);
+                if (player) {
+                    player.position = updateData.position;
+                    player.rotation = updateData.rotation;
+                    log(`Player ${player.name} moved`, 'info');
+                }
+            });
+            
+            networkManager.onPlayerShoot((shootData) => {
+                const player = players.get(shootData.playerId);
+                const playerName = player ? player.name : shootData.playerId.substring(0, 8);
+                log(`Player ${playerName} shot weapon ${shootData.weaponId}`, 'info');
+            });
+        }
+        
+        // Event handlers
+        connectBtn.addEventListener('click', () => {
+            const playerName = playerNameInput.value.trim() || 'TestPlayer';
+            log(`Attempting to connect as ${playerName}...`, 'info');
+            networkManager.connect(playerName);
+        });
+        
+        disconnectBtn.addEventListener('click', () => {
+            log('Disconnecting...', 'info');
+            networkManager.disconnect();
+        });
+        
+        moveBtn.addEventListener('click', () => {
+            const playerData = {
+                position: {
+                    x: Math.random() * 10 - 5,
+                    y: 1,
+                    z: Math.random() * 10 - 5
+                },
+                rotation: {
+                    x: 0,
+                    y: Math.random() * Math.PI * 2,
+                    z: 0
+                }
+            };
+            
+            const success = networkManager.sendPlayerUpdate(playerData);
+            log(`Sent movement update: ${success ? 'success' : 'failed'}`, success ? 'success' : 'error');
+        });
+        
+        shootBtn.addEventListener('click', () => {
+            const shootData = {
+                origin: { x: 0, y: 1.8, z: 0 },
+                direction: { x: Math.random() - 0.5, y: 0, z: -1 },
+                weaponId: Math.floor(Math.random() * 3) + 1
+            };
+            
+            const success = networkManager.sendPlayerShoot(shootData);
+            log(`Sent shoot action: ${success ? 'success' : 'failed'}`, success ? 'success' : 'error');
+        });
+        
+        weaponBtn.addEventListener('click', () => {
+            const weaponId = Math.floor(Math.random() * 3) + 1;
+            const success = networkManager.sendWeaponSwitch(weaponId);
+            log(`Switched to weapon ${weaponId}: ${success ? 'success' : 'failed'}`, success ? 'success' : 'error');
+        });
+        
+        // Initialize
+        initNetworkManager();
+        updateUI();
+        log('Network communication test initialized', 'info');
+        log('Click Connect to start testing', 'info');
+        
+        // Make functions available globally for debugging
+        window.networkManager = networkManager;
+        window.clearLog = clearLog;
+    </script>
+</body>
+</html>

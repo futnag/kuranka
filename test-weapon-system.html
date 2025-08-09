@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weapon System Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+        }
+        
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            z-index: 100;
+        }
+        
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: #fff;
+        }
+        
+        #crosshair::before {
+            width: 2px;
+            height: 20px;
+            left: 9px;
+            top: 0;
+        }
+        
+        #crosshair::after {
+            width: 20px;
+            height: 2px;
+            left: 0;
+            top: 9px;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="crosshair"></div>
+        
+        <div id="ui">
+            <div>Pointer Lock: <span id="lockStatus">Disabled</span></div>
+            <div>Current Weapon: <span id="currentWeapon">Assault Rifle</span></div>
+            <div>Ammo: <span id="ammo">30/30</span></div>
+            <div>Active Projectiles: <span id="projectiles">0</span></div>
+        </div>
+        
+        <div id="instructions">
+            <strong>Controls:</strong><br>
+            WASD - Move<br>
+            Mouse - Look around<br>
+            Left Click - Shoot<br>
+            1, 2, 3 - Switch weapons<br>
+            R - Reload<br>
+            Space - Jump<br>
+            Shift - Run/Dash<br>
+            <br>
+            <strong>Click to enable mouse look</strong>
+        </div>
+    </div>
+
+    <script type="module">
+        import { GameEngine } from './client/index.js';
+        
+        // Initialize game when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            const game = new GameEngine();
+            game.init();
+            
+            // Update UI periodically
+            setInterval(() => {
+                if (game.weaponSystem) {
+                    const status = game.weaponSystem.getStatus();
+                    if (status.currentWeapon) {
+                        document.getElementById('currentWeapon').textContent = status.currentWeapon.name;
+                        document.getElementById('ammo').textContent = 
+                            `${status.currentWeapon.currentAmmo}/${status.currentWeapon.maxAmmo}`;
+                    }
+                    document.getElementById('projectiles').textContent = status.activeProjectiles;
+                }
+            }, 100);
+            
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                game.handleResize();
+            });
+            
+            // Handle page unload
+            window.addEventListener('beforeunload', () => {
+                game.dispose();
+            });
+        });
+    </script>
+</body>
+</html>

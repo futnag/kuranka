@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Single Player Mode Test - Browser FPS Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            font-family: 'Courier New', monospace;
+            color: white;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #testControls {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 3000;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 5px;
+            border: 2px solid #666;
+        }
+        
+        #testControls h3 {
+            margin: 0 0 10px 0;
+            color: #ffaa44;
+        }
+        
+        #testControls button {
+            display: block;
+            width: 100%;
+            margin: 5px 0;
+            padding: 8px;
+            background: rgba(68,255,68,0.7);
+            border: 1px solid #44ff44;
+            border-radius: 3px;
+            color: white;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        #testControls button:hover {
+            background: rgba(68,255,68,0.9);
+        }
+        
+        #testControls button:disabled {
+            background: rgba(100,100,100,0.5);
+            border-color: #666;
+            cursor: not-allowed;
+        }
+        
+        #testStatus {
+            margin-top: 10px;
+            padding: 8px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 3px;
+            font-size: 11px;
+            color: #ccc;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            z-index: 3000;
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            border-radius: 5px;
+            border: 2px solid #666;
+            font-size: 12px;
+            max-width: 300px;
+        }
+        
+        #instructions h4 {
+            margin: 0 0 8px 0;
+            color: #ffaa44;
+        }
+        
+        .status-connected { color: #44ff44; }
+        .status-disconnected { color: #ff4444; }
+        .status-singleplayer { color: #44aaff; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="testControls">
+            <h3>Single Player Test</h3>
+            <button id="connectBtn">Connect to Server</button>
+            <button id="startSinglePlayerBtn" disabled>Start Single Player</button>
+            <button id="addBotBtn" disabled>Add Bot (Easy)</button>
+            <button id="addMediumBotBtn" disabled>Add Bot (Medium)</button>
+            <button id="addHardBotBtn" disabled>Add Bot (Hard)</button>
+            <button id="removeBotBtn" disabled>Remove Random Bot</button>
+            <button id="showStatsBtn" disabled>Show SP Stats</button>
+            <div id="testStatus">
+                Status: <span id="connectionStatus" class="status-disconnected">Disconnected</span><br>
+                Mode: <span id="gameModeStatus">None</span><br>
+                Bots: <span id="botCountStatus">0</span>
+            </div>
+        </div>
+        
+        <div id="instructions">
+            <h4>Instructions:</h4>
+            <div>1. Click "Connect to Server" first</div>
+            <div>2. Click "Start Single Player" to begin</div>
+            <div>3. Use WASD to move, mouse to look</div>
+            <div>4. Left click to shoot, R to reload</div>
+            <div>5. Numbers 1-3 to switch weapons</div>
+            <div>6. Add/remove bots to test AI</div>
+            <div>7. ESC to open menu</div>
+        </div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Cannon.js for physics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.20.0/cannon.min.js"></script>
+    <!-- Socket.io -->
+    <script src="/socket.io/socket.io.js"></script>
+
+    <script type="module">
+        import { GameManager } from './client/game-manager.js';
+        import { PhysicsManager } from './client/physics-manager.js';
+        import { CameraController } from './client/camera-controller.js';
+
+        class SinglePlayerTest {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.gameManager = null;
+                this.physicsManager = null;
+                this.cameraController = null;
+                this.isRunning = false;
+                
+                this.setupUI();
+                this.init3DScene();
+                this.setupEventHandlers();
+            }
+            
+            setupUI() {
+                this.connectBtn = document.getElementById('connectBtn');
+                this.startSinglePlayerBtn = document.getElementById('startSinglePlayerBtn');
+                this.addBotBtn = document.getElementById('addBotBtn');
+                this.addMediumBotBtn = document.getElementById('addMediumBotBtn');
+                this.addHardBotBtn = document.getElementById('addHardBotBtn');
+                this.removeBotBtn = document.getElementById('removeBotBtn');
+                this.showStatsBtn = document.getElementById('showStatsBtn');
+                
+                this.connectionStatus = document.getElementById('connectionStatus');
+                this.gameModeStatus = document.getElementById('gameModeStatus');
+                this.botCountStatus = document.getElementById('botCountStatus');
+                
+                // Button event listeners
+                this.connectBtn.addEventListener('click', () => this.connectToServer());
+                this.startSinglePlayerBtn.addEventListener('click', () => this.startSinglePlayer());
+                this.addBotBtn.addEventListener('click', () => this.addBot('easy'));
+                this.addMediumBotBtn.addEventListener('click', () => this.addBot('medium'));
+                this.addHardBotBtn.addEventListener('click', () => this.addBot('hard'));
+                this.removeBotBtn.addEventListener('click', () => this.removeRandomBot());
+                this.showStatsBtn.addEventListener('click', () => this.showStats());
+            }
+            
+            init3DScene() {
+                // Create scene
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x87CEEB);
+                
+                // Create camera
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(0, 2, 5);
+                
+                // Create renderer
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                document.getElementById('gameContainer').appendChild(this.renderer.domElement);
+                
+                // Add lighting
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                this.scene.add(directionalLight);
+                
+                // Create ground
+                const groundGeometry = new THREE.PlaneGeometry(100, 100);
+                const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x90EE90 });
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+                
+                // Add some obstacles
+                this.addObstacles();
+                
+                // Initialize physics
+                this.physicsManager = new PhysicsManager();
+                
+                // Initialize camera controller
+                this.cameraController = new CameraController(this.camera, this.renderer.domElement);
+                
+                // Handle window resize
+                window.addEventListener('resize', () => this.onWindowResize());
+            }
+            
+            addObstacles() {
+                // Add some boxes as obstacles
+                const boxGeometry = new THREE.BoxGeometry(2, 2, 2);
+                const boxMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+                
+                for (let i = 0; i < 10; i++) {
+                    const box = new THREE.Mesh(boxGeometry, boxMaterial);
+                    box.position.set(
+                        (Math.random() - 0.5) * 40,
+                        1,
+                        (Math.random() - 0.5) * 40
+                    );
+                    box.castShadow = true;
+                    box.receiveShadow = true;
+                    this.scene.add(box);
+                }
+            }
+            
+            setupEventHandlers() {
+                // Single player mode events
+                document.addEventListener('singlePlayerModeStarted', (event) => {
+                    this.updateGameModeStatus('Single Player');
+                    this.updateBotCount(event.detail.botCount);
+                    this.enableSinglePlayerControls();
+                });
+                
+                // Game state updates
+                document.addEventListener('gameStateUpdate', (event) => {
+                    if (event.detail.bots) {
+                        this.updateBotCount(event.detail.bots.length);
+                    }
+                });
+            }
+            
+            connectToServer() {
+                if (this.gameManager) {
+                    console.log('Already connected or connecting...');
+                    return;
+                }
+                
+                try {
+                    // Initialize game manager
+                    this.gameManager = new GameManager(this.scene, this.camera, this.physicsManager);
+                    
+                    // Connect to server
+                    this.gameManager.connectToServer('SinglePlayerTester');
+                    
+                    // Set up connection callbacks
+                    this.gameManager.networkManager.onConnection(() => {
+                        this.updateConnectionStatus(true);
+                        this.enableConnectedControls();
+                    });
+                    
+                    this.gameManager.networkManager.onDisconnection(() => {
+                        this.updateConnectionStatus(false);
+                        this.disableConnectedControls();
+                    });
+                    
+                    // Start render loop
+                    if (!this.isRunning) {
+                        this.startRenderLoop();
+                    }
+                    
+                    this.connectBtn.disabled = true;
+                    this.connectBtn.textContent = 'Connecting...';
+                    
+                } catch (error) {
+                    console.error('Failed to connect:', error);
+                    alert('Failed to connect to server. Make sure the server is running.');
+                }
+            }
+            
+            startSinglePlayer() {
+                if (!this.gameManager) {
+                    alert('Please connect to server first');
+                    return;
+                }
+                
+                const options = {
+                    difficulty: 'medium',
+                    botCount: 4
+                };
+                
+                this.gameManager.startSinglePlayerMode(options);
+                this.startSinglePlayerBtn.disabled = true;
+                this.startSinglePlayerBtn.textContent = 'Starting...';
+            }
+            
+            addBot(difficulty) {
+                if (!this.gameManager) {
+                    alert('Please connect to server first');
+                    return;
+                }
+                
+                this.gameManager.addBotManually(difficulty);
+            }
+            
+            removeRandomBot() {
+                if (!this.gameManager || this.gameManager.bots.size === 0) {
+                    alert('No bots to remove');
+                    return;
+                }
+                
+                // Get random bot ID
+                const botIds = Array.from(this.gameManager.bots.keys());
+                const randomBotId = botIds[Math.floor(Math.random() * botIds.length)];
+                
+                this.gameManager.removeBotManually(randomBotId);
+            }
+            
+            showStats() {
+                if (!this.gameManager) {
+                    alert('Please connect to server first');
+                    return;
+                }
+                
+                const stats = this.gameManager.getSinglePlayerStats();
+                if (stats) {
+                    const message = `
+Single Player Statistics:
+- Game Mode: ${stats.gameMode}
+- Total Bots: ${stats.totalBots}
+- Alive Bots: ${stats.aliveBots}
+- Session Time: ${Math.floor(stats.sessionTime / 1000)}s
+- Player Score: ${stats.playerStats ? stats.playerStats.score : 'N/A'}
+- Player Kills: ${stats.playerStats ? stats.playerStats.kills : 'N/A'}
+- Player Deaths: ${stats.playerStats ? stats.playerStats.deaths : 'N/A'}
+                    `;
+                    alert(message);
+                } else {
+                    alert('Not in single player mode');
+                }
+            }
+            
+            updateConnectionStatus(connected) {
+                this.connectionStatus.textContent = connected ? 'Connected' : 'Disconnected';
+                this.connectionStatus.className = connected ? 'status-connected' : 'status-disconnected';
+            }
+            
+            updateGameModeStatus(mode) {
+                this.gameModeStatus.textContent = mode;
+                this.gameModeStatus.className = mode === 'Single Player' ? 'status-singleplayer' : '';
+            }
+            
+            updateBotCount(count) {
+                this.botCountStatus.textContent = count.toString();
+            }
+            
+            enableConnectedControls() {
+                this.startSinglePlayerBtn.disabled = false;
+                this.connectBtn.textContent = 'Connected';
+                this.connectBtn.style.background = 'rgba(68,255,68,0.7)';
+            }
+            
+            disableConnectedControls() {
+                this.startSinglePlayerBtn.disabled = true;
+                this.addBotBtn.disabled = true;
+                this.addMediumBotBtn.disabled = true;
+                this.addHardBotBtn.disabled = true;
+                this.removeBotBtn.disabled = true;
+                this.showStatsBtn.disabled = true;
+                this.connectBtn.disabled = false;
+                this.connectBtn.textContent = 'Connect to Server';
+                this.connectBtn.style.background = 'rgba(68,255,68,0.7)';
+            }
+            
+            enableSinglePlayerControls() {
+                this.addBotBtn.disabled = false;
+                this.addMediumBotBtn.disabled = false;
+                this.addHardBotBtn.disabled = false;
+                this.removeBotBtn.disabled = false;
+                this.showStatsBtn.disabled = false;
+                this.startSinglePlayerBtn.textContent = 'Single Player Active';
+                this.startSinglePlayerBtn.style.background = 'rgba(68,170,255,0.7)';
+            }
+            
+            startRenderLoop() {
+                this.isRunning = true;
+                
+                const animate = () => {
+                    if (!this.isRunning) return;
+                    
+                    requestAnimationFrame(animate);
+                    
+                    const deltaTime = 0.016; // Assume 60 FPS
+                    
+                    // Update physics
+                    if (this.physicsManager) {
+                        this.physicsManager.update(deltaTime);
+                    }
+                    
+                    // Update camera controller
+                    if (this.cameraController) {
+                        this.cameraController.update(deltaTime);
+                    }
+                    
+                    // Update game manager
+                    if (this.gameManager) {
+                        this.gameManager.update(deltaTime);
+                    }
+                    
+                    // Render scene
+                    this.renderer.render(this.scene, this.camera);
+                };
+                
+                animate();
+            }
+            
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+            
+            dispose() {
+                this.isRunning = false;
+                
+                if (this.gameManager) {
+                    this.gameManager.dispose();
+                }
+                
+                if (this.physicsManager) {
+                    this.physicsManager.dispose();
+                }
+                
+                if (this.cameraController) {
+                    this.cameraController.dispose();
+                }
+                
+                if (this.renderer) {
+                    this.renderer.dispose();
+                }
+            }
+        }
+
+        // Initialize the test when page loads
+        window.addEventListener('load', () => {
+            const test = new SinglePlayerTest();
+            
+            // Clean up on page unload
+            window.addEventListener('beforeunload', () => {
+                test.dispose();
+            });
+        });
+    </script>
+</body>
+</html>
